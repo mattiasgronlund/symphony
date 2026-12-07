@@ -7431,3 +7431,22 @@ an input like `descriptor`, defaulting to `["policy_branch"]`. Every vector is r
 set and none is skipped, so check 3's conditional stays tested for an implementation that declines.
 Four vectors are added, among them two ordering vectors pinning the row from both sides. Relates
 to 0189, 0164, 0128.
+
+## 0191 — A park reason spelt in the text and published nowhere
+
+**State:** Applied
+**Folder:** [decisions/0191-park-reason-token/](decisions/0191-park-reason-token/)
+
+`conformance/vocabulary.json`'s `non_failure_conditions` gains `pr_identity_mismatch`, the token
+Section 14.2 says a base mismatch is parked under. Reported as issue #192 from `symphony-rs`.
+Section 14.2 lists five non-failure conditions, and the group had a token for four. The fifth came
+from decision 0186, which reused the Section 9.10 forge-verb refusal's token as the park reason. The
+reused token kept the unpublished status of its first role, as one of the brokered-result codes, so
+0186's plan named only the engine registry. An operator filtering the record therefore had no
+published spelling for the park. The issue also asked whether a note pointing at the three engine
+reasons would do. It would not: the `await_checks` entries already show the group carrying engine
+reasons, because the two registries have different readers. Here, too, Symphony's spelling differs
+from all three engine spellings. The entry is published as the park reason only, and the
+brokered-result codes stay deferred. A `reasons` list and a check over the pseudocode's park sites
+are both declined. Whether the second-writer refusal should also park is recorded as open. Relates
+to 0186, 0184.

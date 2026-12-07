@@ -646,7 +646,7 @@
       "SPEC.md Section 8.8 \"Token Budget Guards (OPTIONAL)\"",
       "SPEC.md Section 14.2 \"Recovery Behavior\""
     ],
-    "note": "The conditions Symphony reports under a REQUIRED token that are not Section 14.1 failure classes: nothing failed, and Section 14.2 states each one's disposition beside the classes'. A report carrying one of these carries no failure class, so an operator filtering the record can tell it from a fault. Published together once a fourth appeared, as decision 0175's second trigger asked (decision 0184). `reasons` lists the reason tokens a report under that token carries alongside it. `core: false` marks the budget extension's token (Section 8.8). Not a closed set: Section 14.2 lists these beside the classes without closing the list, and one member is already an OPTIONAL extension's.",
+    "note": "The conditions Symphony reports under a REQUIRED token that are not Section 14.1 failure classes: nothing failed, and Section 14.2 states each one's disposition beside the classes'. A report carrying one of these carries no failure class, so an operator filtering the record can tell it from a fault. Published together once a fourth appeared, as decision 0175's second trigger asked (decision 0184). `reasons` lists the reason tokens a report under that token carries alongside it. `pr_identity_mismatch` is Symphony's spelling for the three engine reasons `integrate:base_mismatch`, `push:base_mismatch` and `create_pr:base_mismatch`, which `conformance/vcsx/vocabulary.json` carries under their operations. It is published here as the park reason. Section 9.10 also lists it among the brokered-result reason codes, and those stay deferred (`conformance/README.md`), so this entry does not publish that set (decision 0191). `core: false` marks the budget extension's token (Section 8.8). Not a closed set: Section 14.2 lists these beside the classes without closing the list, and one member is already an OPTIONAL extension's.",
     "requirement_level": "REQUIRED",
     "exhaustive": false,
     "entries": [
@@ -672,6 +672,11 @@
       },
       {
         "token": "await_checks:budget_floor",
+        "core": true,
+        "spec_ref": "Section 14.2"
+      },
+      {
+        "token": "pr_identity_mismatch",
         "core": true,
         "spec_ref": "Section 14.2"
       },
