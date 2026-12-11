@@ -7431,3 +7431,25 @@ an input like `descriptor`, defaulting to `["policy_branch"]`. Every vector is r
 set and none is skipped, so check 3's conditional stays tested for an implementation that declines.
 Four vectors are added, among them two ordering vectors pinning the row from both sides. Relates
 to 0189, 0164, 0128.
+
+## 0191 — The base-mismatch park reason in the non-failure group
+
+**State:** Applied
+**Folder:** [decisions/0191-pr-identity-mismatch-park/](decisions/0191-pr-identity-mismatch-park/)
+
+`conformance/vocabulary.json`'s `non_failure_conditions` group gains `pr_identity_mismatch`, with
+`core: true` and `spec_ref` Section 14.2. It is the park reason Section 14.2 gives a base mismatch,
+and Section 16.6 spells it in `park_run`. Reported as issue #192 from `symphony-rs`. The token was
+absent from the registry, a gap in 0186's plan rather than a choice it made. An operator who builds
+a filter for reports with no failure class from the registry would miss the park, or count it as a
+fault, although the work is intact.
+
+The token being the surfaced name of three engine reasons does not exclude it. The two
+`await_checks` entries are engine reasons too, and they are listed because the two registries have
+different readers. Here the case is stronger: Symphony folds `integrate:base_mismatch`,
+`push:base_mismatch` and `create_pr:base_mismatch` into one token with a different spelling, so the
+spelling the record carries was published nowhere. The group's note says so. It also says that the
+token is a Section 9.10 brokered-result code as well, and that the entry neither publishes that
+deferred set nor gives the second-writer refusal a disposition. A `reasons` list naming the three
+engine reasons is not adopted: no section requires the park report to carry them, and the repair is
+the same for all three. `SPEC.md` is unchanged. Relates to 0186, 0184, 0175.
