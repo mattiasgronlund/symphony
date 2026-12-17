@@ -7450,3 +7450,23 @@ from all three engine spellings. The entry is published as the park reason only,
 brokered-result codes stay deferred. A `reasons` list and a check over the pseudocode's park sites
 are both declined. Whether the second-writer refusal should also park is recorded as open, and the
 note says the entry states no disposition for it. Relates to 0186, 0184, 0175.
+
+## 0192 — The verb that meets a base mismatch answers `pr_identity_mismatch`
+
+**State:** Applied
+**Folder:** [decisions/0192-base-mismatch-verb-result/](decisions/0192-base-mismatch-verb-result/)
+
+Section 9.10 said Symphony "surfaces" the engine's three `base_mismatch` refusals as
+`pr_identity_mismatch` and parks the issue. It did not say whether that covers the result the
+agent's brokered verb returns. Reported as issue #198 from the `symphony-rs` review of #195, whose
+build parked correctly but answered the agent with the engine's token. Under that reading one
+condition has two spellings, and timing selects which: Symphony's re-read refuses a retargeted pull
+request as `pr_identity_mismatch`, and the engine refuses the same mismatch at the write as
+`create_pr:base_mismatch`. Decision 0186 moved the check to the first `push` and, under that
+reading, also changed what the agent saw. Section 17.9's check requires `pr_identity_mismatch` for
+every refused write. Section 9.10 now says that a `push`, `back-merge` or `pr` verb that meets the
+refusal returns `pr_identity_mismatch`, and the verb list's definition names the base clause.
+Sections 17.4 and 18.1.4 mirror it. Requiring the engine's reason as detail is declined: the repair
+is the same for all three, and Section 10.8's "at least" already permits it. The wider question,
+whether ordinary brokered results carry the engine's `op:reason` spelling, stays with the deferred
+brokered-result set. Relates to 0191, 0186.
