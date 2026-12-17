@@ -16,15 +16,23 @@ folders, which set the voice and depth; the sections of the spec the decision to
 
 ## Workflow
 
-1. Copy `decisions/_template/` to `decisions/NNNN-short-slug/`, using the next zero-padded number.
-2. Write `Background.md` to the bar below.
-3. Write `Plan.md` as declarative post-conditions addressed by stable identity — see "Addressing
+1. Check that the decision is not already under way. For an issue, read the pull requests linked
+   to it (`gh issue view N --json closedByPullRequestsReferences`): `gh issue view --comments`
+   does not show them, and a thread that ends in "go ahead" still reads as open work after the pull
+   request exists. Then look past `main` for the number. `ls decisions` on `main` cannot see a
+   folder on an unmerged branch or in a sibling worktree, so check `git branch -a`, `git worktree
+   list` and the open pull requests as well. Work that is found is continued, not written again.
+   Decision 0191 was written twice, as #195 and #196, by a session that ran neither check.
+2. Copy `decisions/_template/` to `decisions/NNNN-short-slug/`, using the next zero-padded number
+   that no branch, worktree or open pull request already holds.
+3. Write `Background.md` to the bar below.
+4. Write `Plan.md` as declarative post-conditions addressed by stable identity — see "Addressing
    SPEC.md from a Plan.md" in `CLAUDE.md` (decision 0002). Record renamed or removed anchors
    append-only in the `Anchor changes` section.
-4. Add or update the decision's chapter in `DECISIONS.md`, including its **State**.
-5. Append the session to `Sessions.md`: the transcript filename without `.jsonl` under
+5. Add or update the decision's chapter in `DECISIONS.md`, including its **State**.
+6. Append the session to `Sessions.md`: the transcript filename without `.jsonl` under
    `~/.claude/projects/<project>/`, plus a short human name.
-6. Make the spec change, then reconcile the cross-cutting sections named in `CLAUDE.md`.
+7. Make the spec change, then reconcile the cross-cutting sections named in `CLAUDE.md`.
 
 ## The bar for Background.md
 
