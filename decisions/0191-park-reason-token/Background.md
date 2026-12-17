@@ -6,11 +6,12 @@ Reported from `symphony-rs` as issue #192, against `cfe849d`, and settled in tha
 
 `SPEC.md` Section 14.2 (Recovery Behavior) lists five conditions that are parked or held rather than
 failed or retried. `conformance/vocabulary.json`'s `non_failure_conditions` group, published by
-decision 0184, has a token for each of four of them: `routing_ambiguous`,
-`standing_condition_lost`, `await_checks:still_pending`, `await_checks:budget_floor`, and the
-OPTIONAL `token_budget_exceeded`. The fifth is the bullet decision 0186 added. It says that a base
-mismatch (`integrate:base_mismatch`, `push:base_mismatch`, `create_pr:base_mismatch`), "which
-Symphony surfaces as `pr_identity_mismatch`, is **parked**". Section 16.6 writes it as
+decision 0184, has a token for four of them, five tokens in all, since the `await_checks` bullet
+has two: `routing_ambiguous`, `standing_condition_lost`, `await_checks:still_pending`,
+`await_checks:budget_floor`, and the OPTIONAL `token_budget_exceeded`. The fifth condition is the
+bullet decision 0186 added. It says that a base mismatch (`integrate:base_mismatch`,
+`push:base_mismatch`, `create_pr:base_mismatch`), "which Symphony surfaces as
+`pr_identity_mismatch`, is **parked**". Section 16.6 writes it as
 `park_run(run_id, "pr_identity_mismatch")`.
 
 The issue asked whether the group should gain `pr_identity_mismatch`, or whether the omission was
@@ -29,7 +30,8 @@ report, and its token was in neither Symphony registry group.
   reported, and no published spelling finds it.
 - **A generator built on the group** produces a type that cannot spell the reason. `symphony-rs`'s
   `NonFailureCondition` enum, rendered from the pinned registry, has no variant for it, so its
-  `ParkReason::PrIdentityMismatch` is spelt by hand (`crates/symphony-model/src/park.rs:104`).
+  `ParkReason::PrIdentityMismatch` is spelt by hand (`crates/symphony-model/src/park.rs:104` at
+  `f75f9f3`).
   Nothing compares the hand spelling with the text.
 
 Measured at `cfe849d` with `grep -c`: `SPEC.md` spells `pr_identity_mismatch` 9 times, and nothing
@@ -82,12 +84,26 @@ enumerating them. The new entry publishes the park reason only. The group's note
 no reader takes the entry as the first published member of the brokered-result set. That deferral is
 unchanged.
 
-`symphony-rs` confirmed on the thread that its build already keeps the two roles apart:
+`symphony-rs` confirmed on the thread, at `f75f9f3`, that its build already keeps the two roles
+apart:
 
 - `refusal_outcome` (`crates/symphony-runner/src/broker.rs:366`) parks on any of the three engine
   `base_mismatch` reasons and answers the agent with the engine's own reason.
 - `request_merge`'s second-writer refusal is answered to the agent as `pr_identity_mismatch`, with
   no park (`broker.rs:248-256`).
+
+The review of this decision's pull request (#195) asked whether that first answer is right: does
+Section 9.10's "Symphony surfaces each as `pr_identity_mismatch`" cover the result the agent's verb
+returns, or only the park record? It covers the verb result. Two bullets earlier, Section 9.10 uses
+"surfaced" for exactly that ("surfaced through the broker's forge verbs with a stable reason
+code"), and the base mismatch is a case of the identity refusal the verb list names
+`pr_identity_mismatch`, since the re-read checks that the pull request "still targets the resolved
+base". So `refusal_outcome` should answer the agent with `pr_identity_mismatch` too, and
+`symphony-rs` changes it at the re-pin that takes this decision. The roles still differ in their
+disposition, park against no park, which is what the entry's note separates. The text leaves room
+for the other reading, because the brokered reason codes are only given by example, so the
+sentence that closes it is issue #198, outside this decision. This entry and its note are unchanged
+by it.
 
 ## Options not taken
 
