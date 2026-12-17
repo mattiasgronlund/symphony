@@ -7448,5 +7448,5 @@ reasons would do. It would not: the `await_checks` entries already show the grou
 reasons, because the two registries have different readers. Here, too, Symphony's spelling differs
 from all three engine spellings. The entry is published as the park reason only, and the
 brokered-result codes stay deferred. A `reasons` list and a check over the pseudocode's park sites
-are both declined. Whether the second-writer refusal should also park is recorded as open. Relates
-to 0186, 0184.
+are both declined. Whether the second-writer refusal should also park is recorded as open, and the
+note says the entry states no disposition for it. Relates to 0186, 0184, 0175.

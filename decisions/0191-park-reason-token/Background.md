@@ -110,28 +110,44 @@ One token, two dispositions. The forge-verb refusal Section 9.10 states for a se
 surfaced as `pr_identity_mismatch` and is "not retried" and "does not enter the Section 8.4
 backoff". Section 14.2 states no disposition for it, and `symphony-rs` returns it to the agent
 without parking. Whether that refusal should also park the issue is a separate question. The entry's
-note is written so that it does not answer it.
+note says it states no disposition for that refusal, which leaves the question open.
 
 ## Decision and reasoning
 
 `conformance/vocabulary.json`'s `non_failure_conditions` gains `pr_identity_mismatch`, `core: true`,
 `spec_ref: "Section 14.2"`, after the two `await_checks` entries, in Section 14.2's bullet order.
-The group's note says the token is Symphony's spelling for the three engine `base_mismatch` reasons,
-and that it is published as the park reason while the brokered-result codes stay deferred. `SPEC.md`
-needs no change, because Sections 14.2 and 16.6 already spell the token. No `Implementation-defined`
-obligation is added, so neither Conformance Statement template changes.
+The group's note says the token is Symphony's one spelling for the three engine `base_mismatch`
+reasons, and that the record carries this spelling rather than theirs. It says the token is
+published as the park reason while the brokered-result codes stay deferred, and that the entry
+states no disposition for the second-writer refusal. `SPEC.md` needs no change, because Sections
+14.2 and 16.6 already spell the token. No `Implementation-defined` obligation is added, so neither
+Conformance Statement template changes.
 
 `symphony-rs`'s `xtask vocab` gate fails when it re-pins past this decision, until it renders the
-new variant. Their 0011 R118 moves to `accepted` at that re-pin.
+new variant. Their 0011 R118 moves to `accepted` at that re-pin. They checked at `f75f9f3` that the
+new variant breaks no `match`: outside the generated file, `NonFailureCondition` is used only
+through `.token()` calls.
 
 ## Reconsideration triggers
 
 - **A second literal park reason in the Section 16 pseudocode.** The mechanical check then reads a
   set it can guard, and is worth adding.
-- **The Section 9.10 second-writer refusal settled toward parking the issue.** The entry then covers
-  both roles, and its note, which separates them, has to be rewritten.
+- **The Section 9.10 second-writer refusal given a disposition in Section 14.2.** If it parks, the
+  entry covers both roles, and its note, which separates them, has to be rewritten. If it does not,
+  the two roles may want two spellings.
 - **The brokered-result reason codes enumerated** (the `conformance/README.md` deferral's own
   trigger). `pr_identity_mismatch` then appears in two published groups. The note has to say they
   are one spelling with two roles, not a duplicate.
 - **A park report required to carry the engine reason.** The `reasons` list declined above then
   describes an obligation instead of creating one.
+
+## Folded in from a duplicate record
+
+A second session wrote decision 0191 again on 2026-12-11, as pull request #196, without finding this
+one. Its `gh issue view --comments` read of the thread does not show linked pull requests, and its
+`ls decisions` on `main` could not see this folder, which lives on an unmerged branch. It reached
+the same entry and the same declined options. Three of its points were better and are taken here:
+the note says the record carries Symphony's spelling rather than the engine's, and that the entry
+states no disposition for the second-writer refusal; and the second-writer trigger names the case
+where the refusal does not park. #196 was closed unmerged. The `decision-record` skill now asks for
+the check that would have found this record.

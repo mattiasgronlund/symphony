@@ -17,13 +17,16 @@
    the `await_checks:budget_floor` entry and before `token_budget_exceeded`, with no `reasons` key.
    Done when the group has six entries and `pr_identity_mismatch` occurs once in the file.
 2. **The note.** Ensure the group's `note` says, after the sentence on `reasons`, that:
-   - `pr_identity_mismatch` is Symphony's spelling for the three engine `base_mismatch` reasons
+   - `pr_identity_mismatch` is Symphony's one spelling for the three engine `base_mismatch` reasons
      that `conformance/vcsx/vocabulary.json` carries under `integrate`, `push` and `create_pr`
-     (Section 14.2);
+     (Section 14.2), and the record an operator filters carries this spelling, not theirs;
    - it is published here as the park reason, and the brokered-result reason codes, among which
-     Section 9.10 also lists it, stay deferred (`conformance/README.md`).
+     Section 9.10 also lists it, stay deferred (`conformance/README.md`);
+   - the entry states no disposition for the second-writer refusal Section 9.10 surfaces under the
+     same token.
 
-   Done when the note names `pr_identity_mismatch` and the brokered-result codes.
+   Done when the note names `pr_identity_mismatch`, the brokered-result codes and the second-writer
+   refusal.
 3. **The group's other fields.** Ensure `spec_refs` still cites `SPEC.md` Section 14.2 and
    `exhaustive` is still `false`. Neither changes.
 
