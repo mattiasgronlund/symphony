@@ -2770,7 +2770,10 @@ Pull-request identity under concurrency:
 - The engine applies the base clause itself on every operation that writes for the pull request:
   `integrate`, `push` and `create_pr` each refuse an open pull request targeting a base other than
   the one resolved, as `base_mismatch` (`VCSX-SPEC.md` Sections 4.1, 4.3). Symphony surfaces each
-  as `pr_identity_mismatch` and parks the issue (Section 14.2). A pull-request state the engine
+  as `pr_identity_mismatch` and parks the issue (Section 14.2). Where the refusal answers a brokered
+  verb — `push` or `back-merge` (Section 9.9), or `pr` — the verb's result carries
+  `pr_identity_mismatch` as its reason code, not the engine's `base_mismatch` token, so the agent
+  meets one spelling for the mismatch whichever check found it. A pull-request state the engine
   could not determine is not a base that matched: `integrate` and `push` then write nothing and
   report `failed`.
 
@@ -2881,9 +2884,10 @@ Forge verbs:
   writes above. Each verb returns a structured result with a stable reason code on failure (for
   example `pr_conflict`, `scope_denied`, `pr_identity_mismatch`).
 - `pr_identity_mismatch` is the refusal above: the pull request the run established is no longer the
-  one the re-read found. It is distinct from `pr_conflict`, which names a pull request that could
-  not be created or updated cleanly — one is a write that could not be applied, the other a write
-  that would have been applied to the wrong thing.
+  one the re-read found, or the engine refused the write on the base clause. It is distinct from
+  `pr_conflict`, which names a pull request that could not be created or updated cleanly — one is a
+  write that could not be applied, the other a write that would have been applied to the wrong
+  thing.
 
 Capability descriptor:
 
@@ -5972,8 +5976,10 @@ These checks are `Daemon Conformance`.
 - An issue whose per-issue target is corrected after its pull request was opened is parked at the
   next run's start as `pr_identity_mismatch`: the back-merge refuses as `integrate:base_mismatch`,
   the work branch carries no commit of the new target, and the agent does not start. A
-  `push:base_mismatch` or `create_pr:base_mismatch` reached later in a run parks the issue the same
-  way. None of the three enters the Section 8.4 backoff or fails the run (Sections 9.8, 9.10, 14.2)
+  `push:base_mismatch`, `create_pr:base_mismatch` or `integrate:base_mismatch` reached later in a
+  run, through the agent's `push`, `pr` or `back-merge` verb, parks the issue the same way, and the
+  verb returns `pr_identity_mismatch` rather than the engine's token. None of the three enters the
+  Section 8.4 backoff or fails the run (Sections 9.8, 9.10, 14.2)
 - A back-merge result other than `integrate:ok`, `integrate:up_to_date`, the conflict and
   `integrate:base_mismatch` — for example `integrate:failed` from an undetermined pull-request
   state, `integrate:rate_limited` or `integrate:forge_unavailable` — ends the attempt before the
@@ -6444,7 +6450,8 @@ engine's checklist.
   `pr_identity_mismatch` rather than retrying into a second overwrite (Section 9.10)
 - A pull request targeting a base other than the resolved target refused by the engine ahead of
   the back-merge, the push and `create_pr` alike, and the issue parked as `pr_identity_mismatch`
-  rather than retried or failed (Sections 9.8, 9.10, 14.2)
+  rather than retried or failed, a brokered verb that met the refusal returning
+  `pr_identity_mismatch` as its reason code (Sections 9.8, 9.10, 14.2)
 - The agent started past the back-merge only on `integrate:ok`, `integrate:up_to_date` or the
   conflict, any other result ending the attempt with a backoff retry (Sections 9.8, 16.6)
 - A `merge:checks_pending` is met by dispatching the engine's bounded `await_checks` rather than a
