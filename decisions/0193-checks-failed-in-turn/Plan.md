@@ -27,19 +27,28 @@
    would release, and the retry's prompt carries `attempt` and not the reason (Section 5.4);
    returning it is the ordinary path of Section 10.8 and the disposition `merge` gives the same
    condition. Done when the bullet exists and names `need-help`.
-3. **The in-turn failure.** Ensure the `SPEC.md` Section 10.8 bullet that begins "A `scope_denied`
-   result is treated as a policy violation" has two sub-bullets. The first says the broker answers
-   the request and MUST answer every later request from the run with the same result and perform
-   none of them. The second says the executor cancels the turn in flight (Section 10.7), after
-   which the session is released, both `after_run` halves run, and the worker fails (Section 16.6).
-   Done when the bullet has both sub-bullets.
-4. **The turn-loop arm.** Ensure the `SPEC.md` `run_agent_attempt` turn loop tests
-   `broker.run_failure` after the `agent.run_turn(` call and before `if turn_result failed:`. The
-   arm calls `agent.release(continuation_ref)`, then
-   `run_sandbox_hook_best_effort("after_run", workspace)`, then
-   `run_hook_best_effort("after_run", workspace.path)`, then `fail_worker` with the reason
-   `"broker error: "` joined to `broker.run_failure.reason`. Done when `broker.run_failure` occurs
-   in Section 16.6 ahead of the `turn_result` test.
+3. **The failure, wherever it arises.** Ensure the `SPEC.md` Section 10.8 bullet that begins "A
+   `scope_denied` result is treated as a policy violation" says that the socket is mounted in the
+   sandbox, which is scoped to the run attempt (Section 9.4), so the result can arise inside a
+   turn, between turns, from an in-sandbox hook half, or from a process the agent left running.
+   Ensure it has three sub-bullets. The first says the broker answers the request and MUST answer
+   every later request from the run with the same result and perform none of them. The second says
+   the executor cancels a turn in flight (Section 10.7) and no later turn starts, after which the
+   session is released, both `after_run` halves run, and the worker fails (Section 16.6). The third
+   says that before a normal exit the broker stops serving the socket and the attempt then tests
+   for the failure. Done when the bullet has the three sub-bullets.
+4. **The three tests.** Ensure the `SPEC.md` `run_agent_attempt` function tests
+   `broker.run_failure` in three places, each calling `fail_worker` with the reason
+   `"broker error: "` joined to `broker.run_failure.reason`:
+   - at the top of the `while true:` body, ahead of `build_turn_prompt`, with the release and both
+     `after_run` halves first;
+   - after the `agent.run_turn(` call and before `if turn_result failed:`, with the release and
+     both `after_run` halves first;
+   - after the teardown's `run_hook_best_effort("after_run", workspace.path)` and after
+     `broker.close()`, ahead of `exit_normal(run_id)`.
+
+   Done when `broker.run_failure` is tested three times in Section 16.6 and `broker.close()`
+   precedes the last test.
 
 Done for the whole plan when `python3 scripts/validate_spec_consistency.py` reports no errors and
 no changed line is longer than 100 characters.
@@ -51,10 +60,12 @@ no changed line is longer than 100 characters.
   engine's" says that `await_checks:checks_failed` is returned to the agent's `request-merge` with
   the `merge:checks_failed` reason code and that the run continues.
 - **`SPEC.md` Section 17.5:** the check that begins "A `scope_denied` result fails the run rather"
-  says that every later request gets the same result and writes nothing, that the turn is
-  cancelled, and that the release and both `after_run` halves come before the worker fails.
-- **`SPEC.md` Section 18.1.2:** the broker item says that `scope_denied` fails the run from inside
-  the turn, with no later request performed.
+  says that every later request gets the same result and writes nothing, that a turn in flight is
+  cancelled and no later turn starts, that the release and both `after_run` halves come before the
+  worker fails, and that a `scope_denied` met between turns or during the teardown fails the run
+  and does not reach a normal exit.
+- **`SPEC.md` Section 18.1.2:** the broker item says that `scope_denied` fails the run wherever in
+  the attempt it arises, with no later request performed.
 - **`SPEC.md` Section 18.1.4:** the item that begins "A `merge:checks_pending` is met by" says the
   failed outcome is returned to the agent as `merge:checks_failed` is.
 - **`CONFORMANCE-STATEMENT-TEMPLATE.md`:** unchanged. No `Implementation-defined` obligation is
@@ -72,9 +83,9 @@ removes an anchor.
 tree: 2. The review ran after the edits, not before them, which is out of the order `CLAUDE.md`
 asks for.
 
-- **Q, two spans** ("`checks_failed` is returned rather than failing the run attempt" and
-  "broker error:") occur nowhere at `bb10071`. Both are text that steps 2 and 4 add, and both occur
-  in the working tree at the section the plan names.
+- **Q, two spans** in `SPEC.md` ("`checks_failed` is returned rather than failing the run attempt"
+  and "broker error:") occur nowhere at `bb10071`. Both are text that steps 2 and 4 add, and both
+  occur in the working tree at the section the plan names.
 - **R, two sites** carry "rather than failing the": `SPEC.md` Section 10.4 (an unrecognized event)
   and `VCSX-SPEC.md` Section 13.2 (a throttle). Neither is about checks or the broker, and neither
   needs a change.
@@ -84,11 +95,18 @@ asks for.
   obligation is added, so no template row is owed (decision 0128).
 - **P, the premise removed:** that `await_checks:checks_failed` fails the run. Checked for text
   that depended on it with `grep -n -i 'fails the run\|fail the run\|failing the run'` over the
-  corpus. No other site states it. Section 9.12's "a repository binds `await_checks:*` as it binds
-  `merge:*`" still holds and now holds with one disposition for both. `VCSX-SPEC.md` Section 4.3's
+  corpus. No other site states it. `SPEC.md` Section 9.10's "a repository binds `await_checks:*` as
+  it binds `merge:*`" still holds and now holds with one disposition for both. Section 17.2 carries
+  the same words in its policy-machine check, which also still holds. `VCSX-SPEC.md` Section 4.3's
   "mirrors `merge:checks_failed`" still holds: the class does not change. The other run-failing
   sites (Section 10.5's user-input policy and Section 12.4's prompt failure) end the turn or the
   attempt through the paths Section 16.6 already has, not through the broker.
+
+Second pass, after the review finding that `Background.md` records under Review findings. Steps 3
+and 4, and the Section 17.5 and 18.1.2 items, were rewritten. The checker was run again against
+the working tree. A first draft of the P note cited Section 9.12 for words that are in Section
+9.10, and did not name Section 17.2, which carries the same words. The checker found both. After
+the correction it reports 0 findings from 14 quoted spans.
 
 ## Status
 

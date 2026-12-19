@@ -3437,15 +3437,21 @@ Result contract:
   Ordinary failures are returned to the agent so it can adapt, for example resolve a conflict and
   retry.
 - A `scope_denied` result is treated as a policy violation: the run MUST fail rather than allowing
-  the agent to retry around the boundary. The result arises inside a turn, so the failure ends the
-  run from there:
+  the agent to retry around the boundary. The socket is mounted in the sandbox, which is scoped to
+  the run attempt (Section 9.4), so the result can arise inside a turn, between turns, from an
+  in-sandbox hook half, or from a process the agent left running. Wherever it arises, the failure
+  ends the run:
   - The broker answers the request that met it with the failure result, and MUST answer every later
-    request from the run with the same result and perform none of them. A request the agent sends
-    before the turn ends therefore writes nothing to the remote, the forge or the tracker.
-  - The executor cancels the turn in flight (Section 10.7). The attempt then ends in the order every
-    other failure inside the turn loop takes: the agent session is released, both `after_run` halves
-    run, and the worker fails with the reason code surfaced, which Section 16.7 retries with backoff
-    (Section 16.6).
+    request from the run with the same result and perform none of them. A request sent after the
+    failure therefore writes nothing to the remote, the forge or the tracker.
+  - The executor cancels a turn in flight (Section 10.7), and no later turn starts. The attempt then
+    ends in the order every other failure inside the turn loop takes: the agent session is released,
+    both `after_run` halves run, and the worker fails with the reason code surfaced, which Section
+    16.7 retries with backoff (Section 16.6).
+  - Before a normal exit, the broker stops serving the run's socket and the attempt then tests for
+    the failure. A result that arose after the last turn, during the teardown or from a process the
+    agent left running, therefore fails the worker in place of the normal exit, and no request
+    reaches the broker after the test.
 
 Broker location:
 
@@ -5386,6 +5392,16 @@ function run_agent_attempt(issue, attempt, run_id, orchestrator_channel):
   continuation_ref = null  # first turn establishes the session lazily (Section 10.7)
 
   while true:
+    # A brokered result that fails the run (scope_denied; Section 10.8) can arise outside a turn
+    # too. The broker socket is mounted in the sandbox, which is scoped to the attempt (Section
+    # 9.4), so an in-sandbox hook half or a process the agent left running can reach it before the
+    # first turn or between turns. No turn starts for a run the broker has ended.
+    if broker.run_failure is present:
+      agent.release(continuation_ref)
+      run_sandbox_hook_best_effort("after_run", workspace)
+      run_hook_best_effort("after_run", workspace.path)
+      fail_worker(run_id, "broker error: " + broker.run_failure.reason)
+
     # During each turn the agent uses the symphony broker CLI for privileged operations
     # (push, pull request, tracker writes); Symphony executes them host-side (Sections 10.8, 9.9).
     # First turn: full task prompt; continuation turns: continuation guidance (Section 10.3).
@@ -5446,6 +5462,14 @@ function run_agent_attempt(issue, attempt, run_id, orchestrator_channel):
   agent.release(continuation_ref)
   run_sandbox_hook_best_effort("after_run", workspace)
   run_hook_best_effort("after_run", workspace.path)
+
+  # The broker stops serving the run's socket, so no request reaches it after the test below. A
+  # brokered result that failed the run after the last turn - during the teardown above, or from a
+  # process the agent left running - fails the worker here in place of the normal exit, and the
+  # order is still the release, both after_run halves, then the failure (Section 10.8).
+  broker.close()
+  if broker.run_failure is present:
+    fail_worker(run_id, "broker error: " + broker.run_failure.reason)
 
   exit_normal(run_id)
 ```
@@ -6177,9 +6201,10 @@ broker, and an `interactive-agent` deployment drives an agent session with no da
   without it
 - Brokered operations return structured results with stable reason codes
 - A `scope_denied` result fails the run rather than being retried around: every later request from
-  the run gets the same result and writes nothing, the turn in flight is cancelled, and the attempt
-  releases the session and runs both `after_run` halves before the worker fails (Sections 10.8,
-  16.6)
+  the run gets the same result and writes nothing, a turn in flight is cancelled and no later turn
+  starts, and the attempt releases the session and runs both `after_run` halves before the worker
+  fails; a `scope_denied` met between turns, or after the last turn during the teardown, fails the
+  run too and does not reach a normal exit (Sections 10.8, 16.6)
 - Privileged operations are not exposed as in-protocol client-side tools
 
 ### 17.6 Observability
@@ -6344,8 +6369,8 @@ Required wherever a coding agent runs — the `daemon` and `interactive-agent` t
   `repository_provisioning_failures` and recovered repo-scoped (skip the repository's dispatches,
   retry on a later tick) rather than as a per-worker failure
 - Privileged Operation Broker (`symphony` CLI) over a per-run socket, with authorization scope and
-  structured results (`scope_denied` fails the run from inside the turn, the broker performing no
-  later request from it); the verb set carries no provisioning verb and
+  structured results (`scope_denied` fails the run wherever in the attempt it arises, the broker
+  performing no later request from it); the verb set carries no provisioning verb and
   the `pr` verb carries no base, so neither provisioning nor a pull-request target is reachable from
   the sandbox (Sections 9.7, 10.8)
 - Per-run agent sandbox with a configurable profile (strict default), secret-bearing env scrubbed

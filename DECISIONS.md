@@ -7482,12 +7482,17 @@ from there. Reported as issue #201 from `symphony-rs` decision 0174. The rule fa
 condition the failure cannot change: a retry re-reads the same head's failed checks, its prompt
 carries `attempt` and not the reason, and the agent that could push a fix is the one released. The
 same condition reached through `merge:checks_failed` already returned to the agent, so the code
-host's timing selected the disposition. Section 9.10 now returns `await_checks:checks_failed` to
-the agent with the reason code `merge:checks_failed` gets, and the run continues. Parking it is
+host's timing selected the disposition. Section 9.10 now returns `await_checks:checks_failed` to the
+agent with the reason code `merge:checks_failed` gets, and the run continues. Parking it is
 declined: most failed checks are the agent's to repair. The question also exposed the same gap for
 `scope_denied`, which Section 10.8 already fails from inside a turn. Section 10.8 now says the
-broker answers every later request from the run with the same result and performs none of them,
-and that the executor cancels the turn. Section 16.6 gains the arm: release, both `after_run`
-halves, then `fail_worker` with `"broker error: " + reason`. Sections 17.4, 17.5 and 18.1 mirror
-it. The in-turn parks, and the missing `park_run` arm in Section 16.7's `on_worker_exit`, are
-recorded as found and filed as issue #202. Relates to 0192, 0115, 0112.
+broker answers every later request from the run with the same result and performs none of them, that
+the executor cancels a turn in flight, and that no later turn starts. Section 16.6 tests for the
+failure at the top of each loop pass, after `run_turn`, and after the normal teardown once the
+broker stops serving the socket, so a failure between turns or during the teardown does not reach a
+normal exit. Each test leads to the release, both `after_run` halves, then `fail_worker` with
+`"broker error: " + reason`. The first and last tests were added after the `symphony-rs` review on
+#201 found that a background request could meet `scope_denied` after `run_turn` returned. Sections
+17.4, 17.5, 18.1.2 and 18.1.4 mirror it. The in-turn parks, and the missing `park_run` arm in
+Section 16.7's `on_worker_exit`, are recorded as found and filed as issue #202. Relates to 0192,
+0115, 0112.

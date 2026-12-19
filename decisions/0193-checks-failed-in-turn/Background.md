@@ -137,13 +137,19 @@ now states that path once, for `scope_denied`.
   0192 gave for `pr_identity_mismatch`: the agent meets one condition with one code, whichever
   operation found it. The spelling itself stays with the deferred brokered-result set
   (`conformance/README.md`).
-- **Section 10.8:** the `scope_denied` bullet says how the failure ends the run from inside the
-  turn. The broker MUST answer every later request with the same result and perform none of them,
-  and the executor cancels the turn. The attempt ends in the turn loop's order.
-- **Section 16.6:** the turn loop tests `broker.run_failure` after `run_turn` returns and before it
-  tests `turn_result`, and fails the worker with `"broker error: " + reason`. The test comes first
-  because the cancelled turn's outcome is a consequence of the failure, not its cause.
-- **Sections 17.4, 17.5, 18.1:** the matching checks and items.
+- **Section 10.8:** the `scope_denied` bullet says how the failure ends the run wherever in the
+  attempt it arises. The broker MUST answer every later request with the same result and perform
+  none of them. The executor cancels a turn in flight, and no later turn starts. The attempt ends
+  in the turn loop's order. Before a normal exit, the broker stops serving the socket and the
+  attempt tests for the failure.
+- **Section 16.6:** the attempt tests `broker.run_failure` in three places, and each failure calls
+  `fail_worker` with `"broker error: " + reason`:
+  - at the top of each pass of the turn loop, so that no turn starts for a run the broker ended;
+  - after `run_turn` returns and before `turn_result` is tested, because the cancelled turn's
+    outcome is a consequence of the failure, not its cause;
+  - after the normal teardown and `broker.close()`, in place of `exit_normal`.
+- **Sections 17.4, 17.5, 18.1.2, 18.1.4:** the matching checks and items. The third place and the
+  first item were added after review (see "Review findings").
 
 The answers to the issue's four questions:
 
@@ -151,7 +157,8 @@ The answers to the issue's four questions:
    gives. For `scope_denied`: the failure result, for that request and for every later one.
 2. **The failure reason.** `checks_failed` no longer fails the run. A run that `scope_denied` fails
    carries `"broker error: scope_denied"`, in the shape of `"integrate error: " + reason`.
-3. **A later request.** The broker answers it with the same result and performs nothing.
+3. **A later request.** The broker answers it with the same result and performs nothing, until it
+   stops serving the socket before the normal exit.
 4. **Why `merge:checks_failed` does not fail the run.** It does not, and now neither does
    `await_checks:checks_failed`. The two have one disposition.
 
@@ -169,6 +176,45 @@ Symphony's disposition does.
 `a_live_merge_whose_checks_failed_fails_the_run`. Its `FailRun` path stays and serves
 `scope_denied`. Its G15 ordering defect (the failure reported before the `after_run` halves) now
 applies to `scope_denied`.
+
+## Review findings
+
+### The test after `run_turn` covered only a failure inside a turn
+
+Reported on issue #201 by the `symphony-rs` side, against the first version of #203 (`400610b`).
+The first version tested `broker.run_failure` only after `run_turn` returned. The broker serves the
+per-run socket for the whole attempt, not only during a turn. A request that the agent started in
+the background and did not wait for can reach the broker after `run_turn` returns. If it meets
+`scope_denied`, the broker refuses it and every later request, but the run does not fail:
+
+- If the issue is no longer active, or `turn_number >= max_turns`, the loop breaks and reaches
+  `exit_normal`. A scope violation then ends as a normal exit, and Section 10.8 says "the run MUST
+  fail".
+- Otherwise a new turn starts in which every brokered request fails, and the run fails only when
+  that turn ends.
+
+Checked at `bb10071`. Section 9.4 (Workspace Hooks) scopes the sandbox to the run attempt: it
+"exists from workspace provisioning until the attempt ends". Section 9.6 mounts the socket in it.
+Section 10.7 already names a process the agent backgrounded. The finding holds.
+
+The window is wider than the report. The report proposed two more tests: one before each
+`build_turn_prompt`, and one after the loop, before the teardown. That second test still misses a
+request sent during the teardown. The in-sandbox `after_run` half runs in the same sandbox and can
+call the `symphony` CLI, and a process the agent left running can still be alive. The in-sandbox
+`after_create` and `before_run` halves can also call it before the first turn. The repair therefore
+puts the last test after the teardown, and makes the broker stop serving the socket before it. Then
+no request reaches the broker after the last test, and the order stays release, both `after_run`
+halves, then the failure.
+
+The shape of the defect: a rule stated over "inside a turn" for a resource whose scope is the
+attempt. The first version took the issue's framing ("in the middle of a turn") as the scope of the
+failure, and did not check the scope of the socket. This is the first review finding on this
+decision. It was not introduced by the repair of an earlier finding. The report's own repair had a
+smaller form of the same shape: it moved the last test to the end of the loop, which is still
+earlier than the end of the socket's scope.
+
+The spec did not say when the per-run socket closes. It still says so only for the normal exit,
+the one exit where a later request could change the outcome. A failed exit already fails.
 
 ## Recorded as found, not settled here
 
