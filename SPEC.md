@@ -2844,9 +2844,20 @@ Awaiting required checks:
   defined relationship, and the one that fired first would decide behavior no one specified.
 - The operation's five outcomes are disposed of as follows. `await_checks:ok` continues the flow.
   `await_checks:no_checks` continues it too, the forge reporting no required checks for the pull
-  request and such a pull request being mergeable. `await_checks:checks_failed` fails the run attempt,
-  the checks having completed and not passed. `await_checks:still_pending` and
-  `await_checks:budget_floor` **park** the issue (Sections 11.6, 14.2).
+  request and such a pull request being mergeable. `await_checks:checks_failed` is returned to the
+  agent as an ordinary failure of the `request-merge` that met it (Section 10.8), with the reason
+  code that verb returns for `merge:checks_failed`, so the agent meets one spelling for checks that
+  completed and did not pass whichever operation found them; the run continues.
+  `await_checks:still_pending` and `await_checks:budget_floor` **park** the issue (Sections 11.6,
+  14.2).
+- `checks_failed` is returned rather than failing the run attempt because a retry does not change
+  it. The checks ran against the pull request's head, and only a pushed commit changes that head, so
+  a retry re-reads the same failed checks. The one party that can push the commit is the agent a
+  failure would release, and the retry's prompt carries `attempt` and not the reason (Section 5.4).
+  Returning it is what Section 10.8 does with every ordinary failure and what `merge` already does
+  for the same condition (`VCSX-SPEC.md` Section 4.3). An agent that cannot repair the checks ends
+  its turn, or under the task model asks for help (`need-help`, Section 8.10), as it does for any
+  other failure it cannot resolve.
 - `no_checks` continues rather than parking because Symphony holds no opinion about whether a
   repository ought to require checks; that is the repository's Way of Working, expressed in
   `repo.policy.toml` by binding the reason (Section 9.12), and a deployment that wants an ungated
@@ -3426,7 +3437,15 @@ Result contract:
   Ordinary failures are returned to the agent so it can adapt, for example resolve a conflict and
   retry.
 - A `scope_denied` result is treated as a policy violation: the run MUST fail rather than allowing
-  the agent to retry around the boundary.
+  the agent to retry around the boundary. The result arises inside a turn, so the failure ends the
+  run from there:
+  - The broker answers the request that met it with the failure result, and MUST answer every later
+    request from the run with the same result and perform none of them. A request the agent sends
+    before the turn ends therefore writes nothing to the remote, the forge or the tracker.
+  - The executor cancels the turn in flight (Section 10.7). The attempt then ends in the order every
+    other failure inside the turn loop takes: the agent session is released, both `after_run` halves
+    run, and the worker fails with the reason code surfaced, which Section 16.7 retries with backoff
+    (Section 16.6).
 
 Broker location:
 
@@ -5385,6 +5404,17 @@ function run_agent_attempt(issue, attempt, run_id, orchestrator_channel):
       on_event=(msg) -> send(orchestrator_channel, {agent_update, issue.id, run_id, msg})
     )
 
+    # A brokered result that fails the run (scope_denied; Section 10.8) arises inside the turn.
+    # The broker answers that request and every later one from the run with the failure and
+    # performs none of them, and the executor cancels the turn in flight (Section 10.7), so
+    # run_turn returns here. Tested before turn_result: the cancelled turn's own outcome is not
+    # the reason the run ends. The order is the other turn-loop failures' order.
+    if broker.run_failure is present:
+      agent.release(continuation_ref)
+      run_sandbox_hook_best_effort("after_run", workspace)
+      run_hook_best_effort("after_run", workspace.path)
+      fail_worker(run_id, "broker error: " + broker.run_failure.reason)
+
     if turn_result failed:
       agent.release(continuation_ref)
       run_sandbox_hook_best_effort("after_run", workspace)
@@ -5970,7 +6000,9 @@ These checks are `Daemon Conformance`.
   than a Symphony-side poll loop; `await_checks:still_pending` and `await_checks:budget_floor` park
   the issue rather than entering the Section 8.4 backoff or failing the run; `await_checks:no_checks`
   continues the flow rather than parking, a pull request the forge reports no required checks for
-  being mergeable; and `await_checks:ok`
+  being mergeable; `await_checks:checks_failed` is returned to the agent's `request-merge` with the
+  reason code that verb returns for `merge:checks_failed`, and the run continues rather than
+  failing; and `await_checks:ok`
   does not bypass the merge's own head condition or the pull-request identity re-verification
   (Sections 8.11, 9.10)
 - An issue whose per-issue target is corrected after its pull request was opened is parked at the
@@ -6144,7 +6176,10 @@ broker, and an `interactive-agent` deployment drives an agent session with no da
 - The `symphony` broker CLI is reachable from the sandbox over the per-run socket and is unreachable
   without it
 - Brokered operations return structured results with stable reason codes
-- A `scope_denied` result fails the run rather than being retried around
+- A `scope_denied` result fails the run rather than being retried around: every later request from
+  the run gets the same result and writes nothing, the turn in flight is cancelled, and the attempt
+  releases the session and runs both `after_run` halves before the worker fails (Sections 10.8,
+  16.6)
 - Privileged operations are not exposed as in-protocol client-side tools
 
 ### 17.6 Observability
@@ -6309,7 +6344,8 @@ Required wherever a coding agent runs — the `daemon` and `interactive-agent` t
   `repository_provisioning_failures` and recovered repo-scoped (skip the repository's dispatches,
   retry on a later tick) rather than as a per-worker failure
 - Privileged Operation Broker (`symphony` CLI) over a per-run socket, with authorization scope and
-  structured results (`scope_denied` fails the run); the verb set carries no provisioning verb and
+  structured results (`scope_denied` fails the run from inside the turn, the broker performing no
+  later request from it); the verb set carries no provisioning verb and
   the `pr` verb carries no base, so neither provisioning nor a pull-request target is reachable from
   the sandbox (Sections 9.7, 10.8)
 - Per-run agent sandbox with a configurable profile (strict default), secret-bearing env scrubbed
@@ -6455,8 +6491,9 @@ engine's checklist.
 - The agent started past the back-merge only on `integrate:ok`, `integrate:up_to_date` or the
   conflict, any other result ending the attempt with a backoff retry (Sections 9.8, 16.6)
 - A `merge:checks_pending` is met by dispatching the engine's bounded `await_checks` rather than a
-  poll loop of Symphony's own, its exhausted and budget-floored outcomes park the issue, and its
-  success does not license an unconditioned merge; the forge budget snapshot each engine invocation
+  poll loop of Symphony's own, its exhausted and budget-floored outcomes park the issue, its failed
+  outcome is returned to the agent as `merge:checks_failed` is, and its success does not license an
+  unconditioned merge; the forge budget snapshot each engine invocation
   reports is recorded per run and repository under the forge's own bucket names, summed into nothing
   (Sections 8.11, 9.10, 13.5)
 - The action-policy machine (Section 9.12): `(trigger) → (action)` with the `#class` fallback over the

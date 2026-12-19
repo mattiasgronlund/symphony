@@ -7470,3 +7470,24 @@ Sections 17.4 and 18.1.4 mirror it. Requiring the engine's reason as detail is d
 is the same for all three, and Section 10.8's "at least" already permits it. The wider question,
 whether ordinary brokered results carry the engine's `op:reason` spelling, stays with the deferred
 brokered-result set. Relates to 0191, 0186.
+
+## 0193 — Failed checks return to the agent, and a run failed inside a turn has a path
+
+**State:** Applied
+**Folder:** [decisions/0193-checks-failed-in-turn/](decisions/0193-checks-failed-in-turn/)
+
+Section 9.10 said `await_checks:checks_failed` fails the run attempt. The outcome arrives inside the
+agent's turn, through the `request-merge` verb, and Section 16.6 had no path that fails the worker
+from there. Reported as issue #201 from `symphony-rs` decision 0174. The rule failed the run on a
+condition the failure cannot change: a retry re-reads the same head's failed checks, its prompt
+carries `attempt` and not the reason, and the agent that could push a fix is the one released. The
+same condition reached through `merge:checks_failed` already returned to the agent, so the code
+host's timing selected the disposition. Section 9.10 now returns `await_checks:checks_failed` to
+the agent with the reason code `merge:checks_failed` gets, and the run continues. Parking it is
+declined: most failed checks are the agent's to repair. The question also exposed the same gap for
+`scope_denied`, which Section 10.8 already fails from inside a turn. Section 10.8 now says the
+broker answers every later request from the run with the same result and performs none of them,
+and that the executor cancels the turn. Section 16.6 gains the arm: release, both `after_run`
+halves, then `fail_worker` with `"broker error: " + reason`. Sections 17.4, 17.5 and 18.1 mirror
+it. The in-turn parks, and the missing `park_run` arm in Section 16.7's `on_worker_exit`, are
+recorded as found and filed as issue #202. Relates to 0192, 0115, 0112.
